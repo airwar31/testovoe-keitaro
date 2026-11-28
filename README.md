@@ -17,6 +17,43 @@
 
 ---
 
+## Архитектура и сценарии работы
+
+```mermaid
+flowchart TD
+    UI["Frontend SPA (index.html + app.js)"] -->|"HTTP API"| API["FastAPI Routers (catalog.py, campaigns.py)"]
+
+    subgraph Services["Сервисный слой"]
+        CS["CatalogService (кэш справочников)"]
+        CampS["CampaignService (создание и синхронизация)"]
+        SM["share_math (пересчёт долей и пины)"]
+    end
+
+    API --> CS
+    API --> CampS
+    CampS --> SM
+
+    CampS -->|"Campaign, Stream, StreamOffer"| DB[("SQLAlchemy DB (SQLite / PostgreSQL)")]
+    CS -->|"GET domains, groups, traffic_sources, offers"| KT["KeitaroClient (httpx)"]
+    CampS -->|"POST, GET, PUT, DELETE"| KT
+    KT -->|"Admin API v1"| Keitaro["Keitaro Tracker / Emulator"]
+
+    subgraph Creator["1. Создаватор кампаний"]
+        C1["POST /api/campaigns (name, geo, offer_id)"] --> C2["POST /campaigns"]
+        C2 --> C3["Flow 1: country accept -> https://google.com"]
+        C2 --> C4["Flow 2: выбранный оффер 100%"]
+    end
+
+    subgraph Editor["2. Редактор потоков"]
+        E1["ADD / REMOVE / BRING BACK / Pin / Share"] --> E2["Черновик в БД (local_state, local_share)"]
+        E2 -->|"CANCEL"| E3["Откат к synced_state / synced_share"]
+        E2 -->|"PUSH TO KT"| E4["PUT /streams/{id} (активные офферы)"]
+        E5["FETCH STREAMS FROM KT"] -->|"GET /campaigns/{id}/streams"| E2
+    end
+```
+
+---
+
 ## Структура проекта
 
 ```text
